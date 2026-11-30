@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema de Inventario y Ventas - Papelería (MongoDB Atlas)</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #ffffff;
+      color: #111111;
+      max-width: 960px;
+      margin: 25px auto;
+      padding: 0 15px;
+    }
+    h1 { font-size: 20px; border-bottom: 2px solid #111; padding-bottom: 8px; }
+    h2 { font-size: 16px; margin-top: 28px; border-bottom: 1px solid #ccc; padding-bottom: 4px; }
+    form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 18px;
+      padding: 14px;
+      border: 1px solid #bbbbbb;
+      background-color: #f9f9f9;
+    }
+    input, select, button {
+      padding: 8px;
+      font-size: 13.5px;
+      border: 1px solid #999;
+    }
+    button {
+      background-color: #222222;
+      color: #ffffff;
+      border: none;
+      cursor: pointer;
+      font-weight: bold;
+    }
+    button:hover { background-color: #444444; }
+    .btn-edit { background-color: #b45309; margin-right: 4px; padding: 5px 8px; }
+    .btn-del { background-color: #991b1b; padding: 5px 8px; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+    }
+    th, td {
+      border: 1px solid #cccccc;
+      padding: 7px 9px;
+      text-align: left;
+      font-size: 13.5px;
+    }
+    th { background-color: #eeeeee; }
+  </style>
+</head>
+<body>
+  <h1>Sistema de Control de Inventario de Papelería — Conectado a MongoDB Atlas</h1>
+
+  <form id="formProducto">
+    <input type="hidden" id="productoId" />
+    <input type="text" id="codigo" placeholder="Código (ej. PAP-001)" required />
+    <input type="text" id="nombre" placeholder="Nombre del artículo" required />
+    <select id="categoria">
+      <option value="Cuadernos y Papel">Cuadernos y Papel</option>
+      <option value="Escritura">Escritura</option>
+      <option value="Arte y Dibujo">Arte y Dibujo</option>
+      <option value="Oficina">Oficina</option>
+    </select>
+    <input type="number" id="precio" placeholder="Precio ($)" step="0.01" required />
+    <input type="number" id="stock" placeholder="Stock" required />
+    <button type="submit" id="btnGuardar">Guardar Producto</button>
+  </form>
+
+  <h2>Catálogo de Productos en la Nube (Colección: productos)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Código</th>
+        <th>Nombre</th>
+        <th>Categoría</th>
+        <th>Precio</th>
+        <th>Stock</th>
+        <th>Acciones</th>
+      </tr>
+    </thead>
+    <tbody id="tablaProductos"></tbody>
+  </table>
+
+  <h2>Historial de Movimientos (Colección: movimientos)</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Tipo</th>
+        <th>Código</th>
+        <th>Artículo</th>
+        <th>Detalle</th>
+        <th>Fecha</th>
+      </tr>
+    </thead>
+    <tbody id="tablaMovimientos"></tbody>
+  </table>
+
+  <script>
+    const API_URL = '/api/productos';
+    const form = document.getElementById('formProducto');
+    const tabla = document.getElementById('tablaProductos');
+    const tablaMov = document.getElementById('tablaMovimientos');
+    const btnGuardar = document.getElementById('btnGuardar');
+
+    async function cargarTodo() {
+      const res = await fetch(API_URL);
+      const productos = await res.json();
+      tabla.innerHTML = '';
+      productos.forEach(p => {
+        tabla.innerHTML += `
+          <tr>
+            <td>${p.codigo}</td>
+            <td>${p.nombre}</td>
+            <td>${p.categoria}</td>
+            <td>$${Number(p.precio).toFixed(2)}</td>
+            <td>${p.stock}</td>
+            <td>
+              <button class="btn-edit" onclick="editarProducto('${p._id}', '${p.codigo}', '${p.nombre}', '${p.categoria}', ${p.precio}, ${p.stock})">Editar</button>
+              <button class="btn-del" onclick="eliminarProducto('${p._id}')">Eliminar</button>
+            </td>
+          </tr>
+        `;
+      });
+
+      const resMov = await fetch(`${API_URL}/movimientos`);
+      const movimientos = await resMov.json();
+      tablaMov.innerHTML = '';
+      movimientos.forEach(m => {
+        tablaMov.innerHTML += `
+          <tr>
+            <td><strong>${m.tipo}</strong></td>
+            <td>${m.productoCodigo}</td>
+            <td>${m.productoNombre}</td>
+            <td>${m.detalle}</td>
+            <td>${new Date(m.fecha).toLocaleString()}</td>
+          </tr>
+        `;
+      });
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('productoId').value;
+      const datos = {
+        codigo: document.getElementById('codigo').value,
+        nombre: document.getElementById('nombre').value,
+        categoria: document.getElementById('categoria').value,
+        precio: parseFloat(document.getElementById('precio').value),
+        stock: parseInt(document.getElementById('stock').value)
+      };
+
+      if (id) {
+        await fetch(`${API_URL}/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(datos)
+        });
+        btnGuardar.textContent = 'Guardar Producto';
+      } else {
+        await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(datos)
+        });
+      }
+
+      form.reset();
+      document.getElementById('productoId').value = '';
+      cargarTodo();
+    });
+
+    window.editarProducto = (id, codigo, nombre, categoria, precio, stock) => {
+      document.getElementById('productoId').value = id;
+      document.getElementById('codigo').value = codigo;
+      document.getElementById('nombre').value = nombre;
+      document.getElementById('categoria').value = categoria;
+      document.getElementById('precio').value = precio;
+      document.getElementById('stock').value = stock;
+      btnGuardar.textContent = 'Actualizar Producto';
+    };
+
+    window.eliminarProducto = async (id) => {
+      if (confirm('¿Eliminar este producto de MongoDB Atlas?')) {
+        await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+        cargarTodo();
+      }
+    };
+
+    cargarTodo();
+  </script>
+</body>
+</html>
